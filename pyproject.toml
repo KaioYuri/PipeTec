@@ -1,0 +1,62 @@
+[project]
+name = "pipetec"
+version = "0.1.0"
+description = "Pipeline de dados que diagnostica as próprias falhas e propõe a correção."
+# Python of Databricks serverless environment version 6 (3.12.3).
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy",       # strict static typing
+    "pip-audit",  # known-vulnerability scan of locked dependencies
+    "pytest",     # test runner
+    "ruff",       # linter and formatter
+]
+
+[build-system]
+requires = ["uv_build>=0.13.14,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Only resolves versions published at least 7 days ago (project dependency policy).
+# The relative value is recorded in uv.lock and re-evaluated on each `uv lock --upgrade`.
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "N",       # pep8-naming
+    "UP",      # pyupgrade
+    "B",       # bugbear
+    "C4",      # comprehensions
+    "SIM",     # simplifications
+    "PT",      # pytest best practices
+    "DTZ",     # datetimes always timezone-aware
+    "T20",     # no print
+    "BLE",     # no bare/broad except
+    "S",       # security (bandit)
+    "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest verifies
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests", ".github/scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: fast tests, no network or external services",
+]
