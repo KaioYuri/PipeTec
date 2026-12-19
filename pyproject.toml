@@ -1,0 +1,64 @@
+[project]
+name = "pipetec"
+version = "0.1.0"
+description = "Pipeline de dados que diagnostica as próprias falhas e propõe a correção."
+# Python do ambiente serverless versão 6 do Databricks (3.12.3).
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy",
+    "pip-audit",
+    "pytest",
+    "ruff",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.14,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Só resolve versões publicadas há pelo menos 7 dias (política de dependências do projeto).
+# O valor relativo é gravado no uv.lock e reavaliado a cada `uv lock --upgrade`.
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "N",       # pep8-naming
+    "UP",      # pyupgrade
+    "B",       # bugbear
+    "C4",      # comprehensions
+    "SIM",     # simplificações
+    "PT",      # boas práticas de pytest
+    "DTZ",     # datas sempre com fuso horário
+    "T20",     # sem print
+    "BLE",     # sem except genérico
+    "S",       # segurança (bandit)
+    "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert é a forma de verificar em pytest
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: testes rápidos, sem rede nem serviços externos",
+    "integration: testes que usam serviços externos ou o sistema de arquivos real",
+    "contract: testes de contrato entre componentes e adaptadores",
+]
