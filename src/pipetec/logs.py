@@ -48,9 +48,7 @@ def new_run_id() -> str:
 
 def _is_sensitive_key(key: str) -> bool:
     compact = key.lower().replace("_", "").replace("-", "")
-    return compact in _SENSITIVE_KEYS_EXACT or any(
-        part in compact for part in _SENSITIVE_KEY_PARTS
-    )
+    return compact in _SENSITIVE_KEYS_EXACT or any(part in compact for part in _SENSITIVE_KEY_PARTS)
 
 
 def redact_text(text: str) -> str:
