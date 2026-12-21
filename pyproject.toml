@@ -10,6 +10,7 @@ dependencies = []
 dev = [
     "mypy",       # strict static typing
     "pip-audit",  # known-vulnerability scan of locked dependencies
+    "pyspark==4.3.0",  # local Spark in tests; Databricks Runtime 19 runs the same Spark 4.3.0
     "pytest",     # test runner
     "ruff",       # linter and formatter
 ]
@@ -59,4 +60,5 @@ testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = [
     "unit: fast tests, no network or external services",
+    "spark: tests that start a local Spark session (need Java; slower)",
 ]

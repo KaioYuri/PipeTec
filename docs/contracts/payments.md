@@ -77,7 +77,7 @@ O dia da receita é a data de `event_time` convertida para `America/Sao_Paulo`. 
 
 ## 6. Comportamentos simulados
 
-- **Atraso:** cerca de 4% das linhas têm `emitted_at` de 1 a 3 dias depois de `event_time` e por isso aparecem em arquivo diário posterior. Um pagamento pode chegar antes do pedido correspondente: o contrato não impede isso.
+- **Atraso:** cerca de 4% das linhas têm `emitted_at` de 1 a 20 horas depois de `event_time` e por isso aparecem em arquivo diário posterior. A cobrança aprovada ocorre até 1 hora depois do pedido, para que tudo caiba na tolerância de conciliação (ver README). Um pagamento pode chegar antes do pedido correspondente: o contrato não impede isso.
 - **Duplicidade:** cerca de 1,5% das linhas é reenviada idêntica, no mesmo arquivo ou em arquivo posterior.
 - **Correção posterior:** cerca de 2% das linhas recebem nova linha com o mesmo `payment_attempt_id` e `record_version` maior, repetindo todos os campos. Casos típicos: `payment_method` corrigido, ou `status` de `approved` para `declined` por fraude detectada depois. A versão vigente prevalece.
 - **Sazonalidade:** acompanha o volume de pedidos (dias úteis, picos de horário, pico sazonal). A taxa de recusa sobe 3 a 5 pontos percentuais nos picos. `suspected_fraud` e `issuer_unavailable` aumentam nesses picos.
