@@ -30,10 +30,10 @@ Nenhum controle zera o risco. Este documento diz o que o projeto protege, de que
 |---|---|---|
 | Actions fixadas por SHA completo e permissões mínimas do `GITHUB_TOKEN` por workflow | `.github/workflows/` | 1 |
 | Dependências travadas com hash, versão nova só depois de 7 dias, auditoria no CI | `uv.lock`, CI | 1 |
-| Busca de segredos no CI e push protection no GitHub. Hook local opcional (`make hooks`), que só avisa se o gitleaks não estiver instalado. O bloqueio definitivo é o CI | CI, GitHub, hook | 1 |
-| Lista de caminhos permitidos no repositório, sem links simbólicos, conferida no hook e no CI | hook, CI | 1 |
+| Busca de segredos no CI, que ignora marcações de supressão inline em todo o histórico (`--ignore-gitleaks-allow`), e push protection no GitHub. Hook local opcional (`make hooks`), que só avisa se o gitleaks não estiver instalado. O bloqueio definitivo é o CI | CI, GitHub, hook | 1 |
+| Lista de caminhos permitidos no repositório, sem links simbólicos, submódulos (gitlinks), chaves e arquivos de credencial, conferida no hook e no CI. A lista local de nomes proibidos (`.git/info/forbidden-names`) só vale no clone onde foi criada; o CI não a conhece | hook, CI | 1 |
 | `main` protegida: PR obrigatório, checks verdes, sem force push nem exclusão | GitHub | 1 |
-| Logs com mascaramento de chaves sensíveis e de formatos conhecidos de segredo, em qualquer profundidade | `src/pipetec/logs.py` | 1 |
+| Logs com lista de campos permitidos (só esses mostram o valor, em qualquer profundidade; nomes de chave fora do padrão viram um hash), argumentos de mensagem só de tipos simples e mascaramento de formatos conhecidos de segredo | `src/pipetec/logs.py` | 1 |
 | Segredos só no Secret Manager ou em environment protegido do GitHub | GCP, GitHub | 4 |
 | Workload Identity Federation preso ao repositório e à `main`, sem chave JSON | GCP, CI | 4 |
 | Uma service account por componente, sem Owner nem Editor | Terraform | 4 |

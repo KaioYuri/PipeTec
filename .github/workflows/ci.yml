@@ -40,7 +40,9 @@ jobs:
       - name: mypy
         run: uv run --no-sync mypy
       - name: pytest
-        run: uv run --no-sync pytest
+        # PySpark needs Java. The runner image already ships JDK 21 (the Databricks Runtime
+        # used by the project also runs JDK 21), so no extra Action is needed.
+        run: JAVA_HOME="${JAVA_HOME_21_X64}" uv run --no-sync pytest
       - name: pip-audit
         run: uv run --no-sync pip-audit
 
@@ -59,17 +61,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Recusar supressão inline do gitleaks
-        # The inline suppression marker would let a commit silence the scan for its own line.
-        # The marker is assembled from two pieces so that it does not appear literally in this
-        # workflow, which would make the step fail on itself.
-        run: |
-          set -euo pipefail
-          pattern="gitleaks:""allow"
-          if git grep -n -F -e "${pattern}"; then
-            echo "Tracked files contain the inline gitleaks suppression marker; remove it." >&2
-            exit 1
-          fi
       - name: Baixar gitleaks e verificar o checksum
         run: |
           set -euo pipefail
@@ -81,7 +72,11 @@ jobs:
           mkdir "${RUNNER_TEMP}/gitleaks"
           tar --extract --gzip --file "${RUNNER_TEMP}/${archive}" --directory "${RUNNER_TEMP}/gitleaks" gitleaks
       - name: Procurar segredos em todo o histórico
-        run: '"${RUNNER_TEMP}/gitleaks/gitleaks" git --redact --no-banner --verbose .'
+        # --ignore-gitleaks-allow: inline suppression markers are ignored in every commit of the
+        # history, so a commit cannot silence the scan for its own line. A versioned
+        # .gitleaks.toml or .gitleaksignore at the root would also change the scan; the
+        # "Caminhos permitidos" job rejects both, because the root allow list does not include them.
+        run: '"${RUNNER_TEMP}/gitleaks/gitleaks" git --ignore-gitleaks-allow --redact --no-banner --verbose .'
 
   workflows:
     name: Segurança dos workflows (zizmor)
