@@ -1,6 +1,6 @@
 # ADR 0002: Ingestão externa envia os arquivos a um Volume do Unity Catalog
 
-Status: Proposto. Depende do teste de upload externo na Free Edition.
+Status: Aceito em 2026-12-21, depois do teste de upload externo na Free Edition.
 Data: 2026-12-19
 
 ## Contexto
@@ -25,7 +25,8 @@ A cópia bruta no Cloud Storage permite reprocessar tudo mesmo se o workspace fo
 
 ## Consequências
 
-- O teste de upload externo com uma conta real é o primeiro da Fase 1. Se falhar, este ADR é substituído antes da Fase 2, e o README passa a explicar a nova rota.
+- O upload externo foi testado em 2026-12-21 com uma conta real e o Databricks CLI 1.32.0: um arquivo gzip enviado a um Volume gerenciado voltou com o mesmo SHA-256. O teste usou o login interativo de um administrador; a credencial da ingestão automática ainda não foi testada.
+- Sem a opção de sobrescrever, o `databricks fs cp` pula um arquivo que já existe e termina com sucesso. A ingestão não pode tratar esse sucesso como prova de envio: ela compara o checksum com o do recibo ([ADR 0006](0006-ingestion-receipts.md)).
 - A ingestão precisa de uma credencial do Databricks própria. O ideal é um service principal com `READ VOLUME` e `WRITE VOLUME` só no Volume de entrada. Se a Free Edition só oferecer o PAT do usuário, que herda os direitos de administrador do workspace, o risco fica registrado em [risks.md](../risks.md), com validade curta e exceção datada em `docs/security.md`.
 - O GCS recebe cerca de 240 gravações Classe A por mês, contra cerca de 2.940 se cada arquivo fosse gravado separado. A conta está em [costs.md](../costs.md). Troca: a cópia bruta de um dia só existe depois do fim do dia.
 - O job diário de empacotamento lê os arquivos do dia na origem da entrega, que precisa mantê-los até o pacote ser gravado. Onde essa origem fica na nuvem é decidido na Fase 4.

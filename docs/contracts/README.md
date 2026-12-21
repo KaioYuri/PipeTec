@@ -23,7 +23,7 @@ Números aproximados para 10 mil pedidos em 30 dias. O valor exato é determinad
 | Arquivos de dados | 720 (média de 14 linhas) | 30 (cerca de 400 linhas) | 720 (média de 46 linhas) |
 | Correções (nova versão) | 3% dos pedidos: 2% cancelamentos (cerca de 200) e 1% ajustes de desconto | 2% das linhas | 1,5% dos eventos |
 | Duplicatas exatas | 1% das linhas | 1,5% das linhas | 1% dos eventos |
-| Emissão atrasada | 5%, de 1 a 6 h | 4%, de 1 a 3 dias | 6%, de 2 a 24 h |
+| Emissão atrasada | 5%, de 1 a 6 h | 4%, de 1 a 20 h | 6%, de 2 a 24 h |
 
 Consequências para a conciliação: cerca de 100 pedidos (1%) ficam sem cobrança aprovada (`unpaid`); cerca de 200 pedidos não têm envio (cerca de 150 cancelados antes da postagem e cerca de 50 nunca pagos que não chegam a ser postados); cerca de 50 pedidos são cancelados depois da postagem, e uma dezena deles chega a `delivered`; cerca de 8% dos pedidos são em USD.
 
@@ -76,7 +76,8 @@ Código ISO 4217 em maiúsculas. Valores aceitos: `BRL` e `USD`. Valores em USD 
 
 Os três contratos usam o mesmo mecanismo. Cada registro tem uma chave natural e um inteiro `record_version` (começa em 1). Uma **correção** é uma nova linha com a **mesma chave natural e `record_version` maior**. A versão vigente é a de maior `record_version`. Lacunas são permitidas (a versão 2 pode chegar antes da 1, ou a 1 nunca chegar). A chave de deduplicação é sempre `(chave natural, record_version)`.
 
-- **Duplicata exata:** mesma chave, mesma versão e conteúdo idêntico. Mantém-se uma cópia (a vigente, definida abaixo). As outras são contadas e registradas na quarentena de auditoria com o código `*_DUPLICATE_EXACT`. Isso não é erro de dado. A decisão em aberto 3 pode trocar esse registro por um contador de métrica; nesse caso os códigos `*_DUPLICATE_EXACT` saem das tabelas de cada fonte.
+- **Conteúdo idêntico** compara todos os campos da fonte, inclusive `emitted_at`, e ignora as colunas de linhagem. Uma linha reenviada mantém o `emitted_at` original, mesmo quando sai em arquivo de janela posterior.
+- **Duplicata exata:** mesma chave, mesma versão e conteúdo idêntico. Mantém-se uma cópia (a vigente, definida abaixo). As outras são contadas e registradas na quarentena de auditoria com o código `*_DUPLICATE_EXACT`. Isso não é erro de dado.
 - **Conflito de chave:** mesma chave, mesma versão e conteúdo diferente. A cópia vigente é a de **menor `(emitted_at, _source_file, _source_row_number)`**, comparado nessa ordem, **independentemente da ordem de chegada**. As demais vão para a quarentena com `*_KEY_CONFLICT`.
 - **Cópia anterior que chega depois.** Se uma cópia com tupla menor chega depois de a cópia atualmente aceita já ter sido carregada, o resultado é um **reprocessamento pela versão vigente**: a nova cópia passa a ser a vigente, a antes aceita é movida para a quarentena como `*_KEY_CONFLICT`, e as tabelas dependentes são recalculadas. Não é uma quarentena tardia de um registro bom: o estado final depende só do conjunto de cópias, nunca da ordem em que elas chegaram.
 
@@ -92,7 +93,7 @@ A ingestão e a bronze acrescentam estas colunas a cada registro. Elas não exis
 | `_ingestion_run_id` | string | Identificador da execução, o mesmo dos logs |
 | `_source_row_number` | int | Posição do registro dentro do arquivo, começando em 1 (no CSV, sem contar o cabeçalho) |
 
-`_source_file_sha256` e `_source_file` identificam o arquivo; carregar o mesmo checksum de novo não produz linhas novas (idempotência).
+`_source_file_sha256` e `_source_file` identificam o arquivo; carregar o mesmo checksum de novo não produz linhas novas (idempotência). O checksum, o instante da carga e o identificador da execução vêm do recibo de ingestão ([ADR 0006](../adr/0006-ingestion-receipts.md)).
 
 ### Arquivos e completude
 
@@ -140,6 +141,9 @@ Códigos de arquivo, comuns às três fontes. Eles quarentenam o **arquivo intei
 | `FILE_MISSING_REQUIRED_COLUMN` | Campo obrigatório ausente em todas as linhas (JSON) ou no cabeçalho (CSV); inclui coluna renomeada |
 | `FILE_NAME_INVALID` | Nome ou caminho fora do padrão, caminho inseguro (ver Caminhos), ou janela do nome diferente de `window_start` do manifesto |
 | `FILE_EMPTY_UNEXPECTED` | Arquivo com zero registros em janela em que a fonte sempre tem registros (ver cada contrato) |
+| `FILE_CONTENT_CONFLICT` | Arquivo com o mesmo nome de um já carregado e checksum diferente. O primeiro carregado permanece; correção de dado chega como `record_version` maior, nunca como arquivo reescrito |
+
+`FILE_MISSING_REQUIRED_COLUMN` é avaliado nas transformações, entre a bronze e a silver, porque depende do schema. Os demais códigos `FILE_*` são avaliados pela ingestão, antes da bronze.
 
 Campos desconhecidos (colunas a mais) não quarentenam o registro: a bronze os guarda em coluna de dados resgatados, a execução registra o aviso `FILE_UNEXPECTED_COLUMN` e o valor **não é propagado** para a silver, para logs nem para o LLM.
 
@@ -167,7 +171,8 @@ shipments.shipment_id 1 ──── 1..n shipments.shipment_event_id
 
 - Pedidos e pagamentos se ligam por `order_id`. Estornos apontam para a cobrança por `original_payment_attempt_id`.
 - Pedidos e entregas se ligam por `order_id`; o envio é identificado por `shipment_id`. Pedido e envio têm relação 1:1 neste projeto; envio parcial está fora do escopo.
-- A ligação é feita na gold, não na silver, porque as fontes chegam em ordens e atrasos diferentes. Um pagamento sem pedido, ou um pedido sem pagamento, **não é erro de registro**: é resultado de conciliação, e só vira divergência depois do prazo de tolerância (`reconciliation_grace_hours`, valor inicial 48 h, em aberto abaixo).
+- A ligação é feita na gold, não na silver, porque as fontes chegam em ordens e atrasos diferentes. Um pagamento sem pedido, ou um pedido sem pagamento, **não é erro de registro**: é resultado de conciliação, e só vira divergência depois do prazo de tolerância (`reconciliation_grace_hours`, 48 h contadas de `order_created_at`).
+- **Por que 48 h bastam:** a cobrança aprovada ocorre até 1 h depois do pedido, é emitida até 20 h depois de ocorrer, e o arquivo diário sai até 26 h depois da emissão. O pior caso é 47 h.
 
 ### Estados de conciliação
 
@@ -204,7 +209,5 @@ O contrato é o que torna cada violação detectável. A causa verdadeira de cad
 
 ## Decisões em aberto
 
-1. **Tolerância de conciliação.** 48 h é um valor inicial. Precisa ser confirmado contra o atraso máximo que o gerador simulará.
-2. **Prazo de atraso por fonte** (quando "atrasado" vira incidente de arquivo ausente). Valor inicial: 2 h para pedidos e entregas, 12 h para pagamentos. Confirmar com o agendamento real dos jobs.
-3. **Duplicata exata na contagem.** Este contrato manda registrar duplicatas exatas na quarentena de auditoria (`*_DUPLICATE_EXACT`) para que a contagem seja visível. Se o volume incomodar na Free Edition, trocar por um contador de métrica, e então esses códigos saem das tabelas.
-4. **Envio parcial.** Fora do escopo; se for incluído depois, a relação pedido-envio passa a 1:n e `shipments.md` muda.
+1. **Prazo de atraso por fonte** (quando "atrasado" vira incidente de arquivo ausente). Valor inicial: 2 h para pedidos e entregas, 12 h para pagamentos. Confirmar com o agendamento real dos jobs.
+2. **Envio parcial.** Fora do escopo; se for incluído depois, a relação pedido-envio passa a 1:n e `shipments.md` muda.
