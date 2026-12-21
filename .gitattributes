@@ -1,0 +1,2 @@
+# LF em todo o repositório: o hook em sh e o CI em Linux quebram com CRLF.
+* text=auto eol=lf
