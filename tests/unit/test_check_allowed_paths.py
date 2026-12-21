@@ -49,6 +49,8 @@ NOT_ALLOWED_AT_ROOT = "not in the allowed list at the repository root"
     "path",
     [
         "src/pipetec/config.py",
+        "src/pipetec/id_rsa_notes.py",
+        "docs/credentials.json.md",
         "tests/unit/test_config.py",
         "docs/risks.md",
         ".github/workflows/ci.yml",
@@ -90,6 +92,13 @@ def test_allowed(path: str) -> None:
         "cert.pfx",
         ".terraform/providers.json",
         "docs/status.md",
+        "id_rsa",
+        "id_dsa",
+        "id_ecdsa",
+        "id_ed25519",
+        "release.jks",
+        "app.keystore",
+        "credentials.json",
     ],
 )
 def test_forbidden_at_root(path: str) -> None:
@@ -113,6 +122,11 @@ def test_forbidden_at_root(path: str) -> None:
         "demo/cert.pfx",
         "docs/Status.md",
         "DOCS/STATUS.MD",
+        "infra/.ssh/ID_RSA",
+        "src/pipetec/id_ed25519",
+        "demo/Credentials.JSON",
+        "tests/fixtures/store.JKS",
+        "src/app/release.keystore",
     ],
 )
 def test_forbidden_in_subfolder(path: str) -> None:
@@ -143,6 +157,13 @@ def test_find_violations_lists_each_forbidden_path() -> None:
 def test_find_violations_rejects_symlink_mode() -> None:
     entries = [("src/ok.py", "100644"), ("src/link", "120000"), ("src/run.sh", "100755")]
     assert checker.find_violations(entries) == [("src/link", "symbolic link is not allowed")]
+
+
+def test_find_violations_rejects_gitlink_mode() -> None:
+    entries = [("src/ok.py", "100644"), ("src/vendor", "160000")]
+    assert checker.find_violations(entries) == [
+        ("src/vendor", "gitlink (submodule) is not allowed")
+    ]
 
 
 def test_local_patterns_file(tmp_path: Path) -> None:
@@ -212,6 +233,45 @@ def test_staged_symlink_fails(repo: Path, capsys: pytest.CaptureFixture[str]) ->
     _git(repo, "update-index", "--add", "--cacheinfo", f"120000,{blob},src/link")
     assert checker.main(["--staged"]) == 1
     assert "symbolic link is not allowed" in capsys.readouterr().err
+
+
+@requires_git
+def test_staged_gitlink_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # A mode 160000 entry is how git records a submodule; the commit id need not exist here.
+    _git(repo, "update-index", "--add", "--cacheinfo", f"160000,{'a' * 40},src/vendor")
+    assert checker.main(["--staged"]) == 1
+    assert "gitlink" in capsys.readouterr().err
+
+
+@requires_git
+def test_tracked_gitlink_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _git(repo, "update-index", "--add", "--cacheinfo", f"160000,{'a' * 40},src/vendor")
+    _git(repo, "commit", "--quiet", "-m", "add gitlink")
+    assert checker.main(["--tracked"]) == 1
+    assert "gitlink" in capsys.readouterr().err
+
+
+@requires_git
+def test_staged_rename_to_forbidden_name_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text("X = 1\n", encoding="utf-8")
+    _git(repo, "add", "src/a.py")
+    _git(repo, "commit", "--quiet", "-m", "add a")
+    _git(repo, "mv", "src/a.py", "src/id_rsa")
+    assert "R" in _git(repo, "diff", "--cached", "--name-status").split("\t")[0]
+    assert checker.main(["--staged"]) == 1
+    assert "src/id_rsa" in capsys.readouterr().err
+
+
+@requires_git
+@pytest.mark.parametrize("name", ["id_ed25519", "release.jks", "app.keystore", "credentials.json"])
+def test_staged_new_credential_names_fail(repo: Path, name: str) -> None:
+    (repo / "src").mkdir()
+    (repo / "src" / name).write_text("x\n", encoding="utf-8")
+    _git(repo, "add", f"src/{name}")
+    assert checker.main(["--staged"]) == 1
 
 
 @requires_git

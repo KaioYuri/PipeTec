@@ -4,10 +4,12 @@ Rules applied to every path:
 
 1. At the repository root only the items in the allow list (`ALLOWED_ROOT_*`) are accepted.
 2. At any depth, even inside an allowed folder, some names are forbidden (secrets, Terraform
-   state and plans, keys, local drafts), and so is any name matching the optional local list
-   of forbidden names kept outside version control (`info/forbidden-names` inside the git
-   directory, one name or fnmatch pattern per line, `#` starts a comment).
-3. Symbolic links are rejected.
+   state and plans, keys, credential files, local drafts), and so is any name matching the
+   optional local list of forbidden names kept outside version control
+   (`info/forbidden-names` inside the git directory, one name or fnmatch pattern per line,
+   `#` starts a comment).
+3. Symbolic links and gitlinks (submodules, which point at code outside this repository) are
+   rejected.
 
 Uses only the standard library. Compatible with Python 3.12.
 
@@ -61,7 +63,9 @@ ALLOWED_ROOT_FILES: frozenset[str] = frozenset(
 
 # Names forbidden at any depth. Comparison ignores case, because Windows and macOS treat
 # "Secrets.PEM" and "secrets.pem" as the same file.
-FORBIDDEN_NAMES: frozenset[str] = frozenset({".env", ".envrc"})
+FORBIDDEN_NAMES: frozenset[str] = frozenset(
+    {".env", ".envrc", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json"}
+)
 FORBIDDEN_SEGMENTS: frozenset[str] = frozenset({".terraform"})
 FORBIDDEN_NAME_PATTERNS: tuple[str, ...] = (
     "*.tfstate",
@@ -72,6 +76,8 @@ FORBIDDEN_NAME_PATTERNS: tuple[str, ...] = (
     "*.key",
     "*.p12",
     "*.pfx",
+    "*.jks",
+    "*.keystore",
 )
 FORBIDDEN_FULL_PATHS: frozenset[str] = frozenset({"docs/status.md"})
 ENV_EXAMPLE = ".env.example"
@@ -79,6 +85,8 @@ ENV_EXAMPLE = ".env.example"
 NOT_ALLOWED_AT_ROOT = "not in the allowed list at the repository root"
 SYMLINK_REASON = "symbolic link is not allowed"
 SYMLINK_MODE = "120000"
+GITLINK_REASON = "gitlink (submodule) is not allowed"
+GITLINK_MODE = "160000"
 REGULAR_MODE = "100644"
 
 
@@ -154,7 +162,8 @@ def find_violations(
 ) -> list[tuple[str, str]]:
     """List (path, reason) for each forbidden entry, in the order received.
 
-    An entry is a path or a (path, git file mode) pair. Mode 120000 is a symbolic link.
+    An entry is a path or a (path, git file mode) pair. Mode 120000 is a symbolic
+    link and mode 160000 is a gitlink.
     """
     violations: list[tuple[str, str]] = []
     for entry in entries:
@@ -162,6 +171,8 @@ def find_violations(
         reason = check_path(path, extra_patterns)
         if reason is None and mode == SYMLINK_MODE:
             reason = SYMLINK_REASON
+        elif reason is None and mode == GITLINK_MODE:
+            reason = GITLINK_REASON
         if reason is not None:
             violations.append((path, reason))
     return violations
