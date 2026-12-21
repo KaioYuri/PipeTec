@@ -1,0 +1,5 @@
+# Allow list: deny everything, then re-allow only what the build reads.
+# The code is mounted at run time, so it never needs to be in the build context.
+*
+!pyproject.toml
+!uv.lock
